@@ -13,11 +13,11 @@ from modules.patient_manager import PatientManager
 class DataAnalysis:
     PRIORITY_ORDER = ["Low", "Moderate", "High"]
     PRIORITY_COLORS = {
-        "Low": "#2E7D6B",
-        "Moderate": "#B57A1A",
-        "High": "#B43E3A",
+        "Low": "#1E7A63",
+        "Moderate": "#B8730B",
+        "High": "#B3261E",
     }
-    ACCENT_COLOR = "#1B4D63"
+    ACCENT_COLOR = "#0B5D7A"
     SLATE_COLOR = "#475569"
 
     def __init__(self, patients_path=None, assessments_path=None):
@@ -111,15 +111,21 @@ class DataAnalysis:
         patient_subset = patients_df[["patient_id", "name", "age", "gender"]]
         return assessments_df.merge(patient_subset, on="patient_id", how="left")
 
-    def filter_records(self, priorities=None, genders=None, age_range=None):
+    def filter_records(
+        self,
+        priorities=None,
+        genders=None,
+        age_range=None,
+        score_range=None,
+    ):
         df = self.get_merged_df()
         if df.empty:
             return df
 
         filtered = df.copy()
-        if priorities:
+        if priorities is not None:
             filtered = filtered[filtered["priority"].isin(priorities)]
-        if genders:
+        if genders is not None:
             filtered = filtered[filtered["gender"].isin(genders)]
         if age_range is not None and len(age_range) == 2:
             low_age, high_age = age_range
@@ -127,6 +133,13 @@ class DataAnalysis:
                 filtered["age"].notna()
                 & (filtered["age"] >= low_age)
                 & (filtered["age"] <= high_age)
+            ]
+        if score_range is not None and len(score_range) == 2:
+            low_score, high_score = score_range
+            filtered = filtered[
+                filtered["risk_score"].notna()
+                & (filtered["risk_score"] >= low_score)
+                & (filtered["risk_score"] <= high_score)
             ]
         return filtered.reset_index(drop=True)
 

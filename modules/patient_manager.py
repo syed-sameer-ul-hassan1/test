@@ -38,6 +38,8 @@ class PatientManager:
     }
     SORT_OPTIONS = (
         "priority",
+        "score_desc",
+        "score_asc",
         "newest_assessment",
         "patient_id",
         "name",
@@ -247,12 +249,19 @@ class PatientManager:
             )
         return recent
 
+    def get_score_bounds(self):
+        scores = [item.risk_score for item in self.load_assessments()]
+        if not scores:
+            return None
+        return min(scores), max(scores)
+
     def get_patient_summaries(
         self,
         query="",
         priorities=None,
         genders=None,
         age_range=None,
+        score_range=None,
         emergency_only=False,
         sort_by="priority",
     ):
@@ -300,6 +309,11 @@ class PatientManager:
             if priority_filter is not None and latest_priority not in priority_filter:
                 continue
 
+            if score_range is not None and len(score_range) == 2:
+                low_score, high_score = score_range
+                if latest is None or not (low_score <= latest.risk_score <= high_score):
+                    continue
+
             if emergency_only and not has_alert:
                 continue
 
@@ -334,6 +348,25 @@ class PatientManager:
                     row["latest_assessment_id"] or "",
                 ),
                 reverse=True,
+            )
+        elif sort_by == "score_desc":
+            summaries.sort(
+                key=lambda row: (
+                    row["latest_score"] is not None,
+                    row["latest_score"] if row["latest_score"] is not None else -1,
+                    row["has_emergency_alert"],
+                    row["latest_date"] or "",
+                    row["latest_assessment_id"] or "",
+                ),
+                reverse=True,
+            )
+        elif sort_by == "score_asc":
+            summaries.sort(
+                key=lambda row: (
+                    row["latest_score"] is None,
+                    row["latest_score"] if row["latest_score"] is not None else 0,
+                    row["priority_rank"],
+                )
             )
         elif sort_by == "newest_assessment":
             summaries.sort(

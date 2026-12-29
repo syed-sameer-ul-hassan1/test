@@ -358,6 +358,41 @@ class TestPatientManager(unittest.TestCase):
         self.assertEqual(by_age[0]["patient_id"], p_none.patient_id)
         self.assertEqual(by_age[-1]["patient_id"], p_mod.patient_id)
 
+        self.assertEqual(self.manager.get_score_bounds(), (0, 9))
+
+        by_score_desc = self.manager.get_patient_summaries(sort_by="score_desc")
+        self.assertEqual(
+            [r["patient_id"] for r in by_score_desc],
+            [
+                p_high.patient_id,
+                p_alert.patient_id,
+                p_mod.patient_id,
+                p_low.patient_id,
+                p_none.patient_id,
+            ],
+        )
+
+        by_score_asc = self.manager.get_patient_summaries(sort_by="score_asc")
+        self.assertEqual(
+            [r["patient_id"] for r in by_score_asc],
+            [
+                p_low.patient_id,
+                p_mod.patient_id,
+                p_alert.patient_id,
+                p_high.patient_id,
+                p_none.patient_id,
+            ],
+        )
+
+        points_filtered = self.manager.get_patient_summaries(
+            score_range=(3, 5),
+            sort_by="score_desc",
+        )
+        self.assertEqual(
+            [r["patient_id"] for r in points_filtered],
+            [p_alert.patient_id, p_mod.patient_id],
+        )
+
         with self.assertRaises(ValueError):
             self.manager.get_patient_summaries(sort_by="invalid_sort")
 
@@ -415,6 +450,13 @@ class TestDataAnalysis(unittest.TestCase):
         filtered = self.analytics.filter_records(priorities=["High"], genders=["Male"])
         self.assertEqual(len(filtered), 1)
         self.assertEqual(filtered.iloc[0]["assessment_id"], "A002")
+
+        by_points = self.analytics.filter_records(score_range=(1, 20))
+        self.assertEqual(len(by_points), 1)
+        self.assertEqual(by_points.iloc[0]["assessment_id"], "A002")
+
+        empty_priorities = self.analytics.filter_records(priorities=[])
+        self.assertEqual(len(empty_priorities), 0)
 
         for fig in (
             self.analytics.create_priority_chart(),

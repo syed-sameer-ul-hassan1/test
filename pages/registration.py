@@ -1,32 +1,40 @@
+import html
+
 import pandas as pd
 import streamlit as st
 
 from modules.patient import Patient
 from modules.patient_manager import PatientManager
+from ui_helpers import render_header, render_notice, render_section_title
 
 
 def render():
-    st.markdown(
-        """
-        <div class="triage-header">
-            <h1>Patient Registration</h1>
-            <p>Register basic fictional patient information for educational demonstration.</p>
-        </div>
-        <div class="disclaimer-banner">
-            <strong>Data Privacy:</strong> Enter fictional demonstration details only.
-            This prototype stores only patient ID, name, age, gender, and registration timestamp.
-        </div>
-        """,
-        unsafe_allow_html=True,
+    render_header(
+        title="Patient Registration",
+        subtitle="Create fictional patient profiles with automatic sequential identifiers.",
+        eyebrow="Patient Intake",
+    )
+    render_notice(
+        "Data Privacy",
+        "Enter fictional demonstration details only. This prototype stores only patient ID, "
+        "name, age, gender, and registration timestamp.",
     )
 
     manager = PatientManager()
-    next_id = manager.generate_patient_id()
+    next_id = html.escape(manager.generate_patient_id())
 
-    col_form, col_recent = st.columns([1.1, 1.0])
+    col_form, col_recent = st.columns([1.08, 1.0])
 
     with col_form:
-        st.markdown(f"**Next Assigned Patient ID:** `{next_id}`")
+        render_section_title(
+            "New Patient Profile",
+            "IDs increment automatically after each saved record.",
+        )
+        st.markdown(
+            f'<div style="margin-block-end:0.65rem; font-size:0.88rem; color:#475569;">'
+            f'Next assigned ID: <span class="m3-id-pill">{next_id}</span></div>',
+            unsafe_allow_html=True,
+        )
 
         with st.form("patient_registration_form", clear_on_submit=True):
             name = st.text_input("Patient Name", placeholder="Example: Sara Ahmed")
@@ -58,8 +66,14 @@ def render():
                 st.error(str(err))
 
     with col_recent:
-        st.markdown("#### Recently Registered Patients")
         patients = manager.load_patients()
+        shown_count = min(len(patients), 8)
+        caption = (
+            f"Showing latest {shown_count} of {len(patients)} registered patients."
+            if patients
+            else "Registered records appear here once added."
+        )
+        render_section_title("Recently Registered", caption)
         if not patients:
             st.info("No patients are currently registered.")
             return
@@ -74,7 +88,14 @@ def render():
                 "created_at": "Registered At",
             }
         )
-        st.dataframe(display_df, hide_index=True)
+        with st.container(border=True):
+            st.dataframe(
+                display_df,
+                hide_index=True,
+                column_config={
+                    "Age": st.column_config.NumberColumn(format="%d"),
+                },
+            )
 
 
 render()
