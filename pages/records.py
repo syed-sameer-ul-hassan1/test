@@ -5,7 +5,7 @@ import streamlit as st
 
 from modules.patient import Patient
 from modules.patient_manager import PatientManager
-from ui_helpers import priority_pill_html, render_header, render_kpi
+from ui_helpers import acuity_class, priority_pill_html, render_header, render_kpi
 
 SORT_LABELS = {
     "score_desc": "Highest risk points first",
@@ -50,38 +50,35 @@ def render():
     score_bounds = manager.get_score_bounds()
 
     with st.container(border=True):
-        r1c1, r1c2, r1c3 = st.columns([2, 2, 1.7])
+        search_query = st.text_input(
+            "Search by patient ID or name",
+            placeholder="P001 or Sara",
+        )
+        r1c1, r1c2, r1c3, r1c4 = st.columns([1.8, 1.8, 1.0, 1.0], vertical_alignment="bottom")
         with r1c1:
-            search_query = st.text_input(
-                "Search ID or name",
-                placeholder="P001 or Sara",
-            )
-        with r1c2:
             selected_priorities = st.multiselect(
                 "Latest priority",
                 options=list(PatientManager.PRIORITY_ORDER),
                 default=list(PatientManager.PRIORITY_ORDER),
             )
-        with r1c3:
+        with r1c2:
             sort_by = st.selectbox(
                 "Sort by",
                 options=list(PatientManager.SORT_OPTIONS),
                 format_func=lambda key: SORT_LABELS[key],
             )
-
-        r2c1, r2c2, r2c3, r2c4, r2c5 = st.columns([1.0, 1.0, 1.6, 1.4, 1.0])
         if score_bounds is None:
             active_score_range = None
-            with r2c1:
+            with r1c3:
                 st.caption("Points: none yet")
         else:
             min_score, max_score = score_bounds
             if min_score == max_score:
                 active_score_range = None
-                with r2c1:
+                with r1c3:
                     st.caption(f"Points: {min_score}")
             else:
-                with r2c1:
+                with r1c3:
                     min_pts = st.number_input(
                         "Min points",
                         min_value=min_score,
@@ -90,7 +87,7 @@ def render():
                         step=1,
                         key="records_min_pts",
                     )
-                with r2c2:
+                with r1c4:
                     max_pts = st.number_input(
                         "Max points",
                         min_value=min_score,
@@ -100,11 +97,12 @@ def render():
                         key="records_max_pts",
                     )
                 picked_scores = (int(min_pts), int(max_pts))
-                # Keep unassessed patients visible while the full range is selected.
                 active_score_range = (
                     None if picked_scores == (min_score, max_score) else picked_scores
                 )
-        with r2c3:
+
+        r2c1, r2c2, r2c3 = st.columns([2.0, 1.8, 1.0], vertical_alignment="bottom")
+        with r2c1:
             if min_age == max_age:
                 age_range = (min_age, max_age)
                 st.caption(f"Age: {min_age} yrs")
@@ -115,14 +113,13 @@ def render():
                     max_value=max_age,
                     value=(min_age, max_age),
                 )
-        with r2c4:
+        with r2c2:
             selected_genders = st.multiselect(
                 "Gender",
                 options=available_genders,
                 default=available_genders,
             )
-        with r2c5:
-            st.write("")
+        with r2c3:
             emergency_only = st.checkbox("Alerts only", value=False)
 
     if active_score_range is not None and active_score_range[0] > active_score_range[1]:
@@ -165,11 +162,11 @@ def render():
                 "Rank": idx,
                 "Patient ID": row["patient_id"],
                 "Name": row["name"],
+                "Priority": row["latest_priority"],
+                "Points": row["latest_score"],
+                "Alert": row["emergency_alert"],
                 "Age": row["age"],
                 "Gender": row["gender"],
-                "Points": row["latest_score"],
-                "Priority": row["latest_priority"],
-                "Alert": row["emergency_alert"],
                 "Assessments": row["assessment_count"],
                 "Latest date": row["latest_date"] or "None",
                 "Registered": row["created_at"],
@@ -182,12 +179,11 @@ def render():
         dtype="Int64",
     )
 
-    head_left, head_right = st.columns([3, 1.1])
+    head_left, head_right = st.columns([3, 1.1], vertical_alignment="bottom")
     with head_left:
         st.subheader(f"Patients ({len(summaries)})")
         st.caption(f"Ordered by: {SORT_LABELS[sort_by]}")
     with head_right:
-        st.write("")
         st.download_button(
             label="Export CSV",
             data=patients_df.to_csv(index=False).encode("utf-8"),
@@ -201,7 +197,7 @@ def render():
         column_config={
             "Rank": st.column_config.NumberColumn(format="%d"),
             "Age": st.column_config.NumberColumn(format="%d"),
-            "Points": st.column_config.NumberColumn(format="%d"),
+            "Points": st.column_config.NumberColumn(format="%d pts"),
             "Assessments": st.column_config.NumberColumn(format="%d"),
         },
     )
@@ -232,14 +228,15 @@ def render():
         if selected_summary["latest_score"] is not None
         else "N/A"
     )
+    strip_cls = acuity_class(selected_summary["latest_priority"])
     st.markdown(
         f"""
-        <div class="result-sheet" style="padding:0.9rem 1.15rem;">
+        <div class="result-sheet {strip_cls}" style="padding:0.9rem 1.15rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                 <div>
-                    <strong style="font-size:1.05rem; color:#111827;">{safe_name}</strong>
-                    <span class="mono-num" style="color:#556070; font-size:0.9rem;"> ({safe_id})</span>
-                    <div style="color:#556070; font-size:0.84rem; margin-block-start:0.2rem;">
+                    <strong style="font-size:1.05rem; color:#1F1F1F;">{safe_name}</strong>
+                    <span class="mono-num" style="color:#5F6368; font-size:0.9rem;"> ({safe_id})</span>
+                    <div style="color:#444746; font-size:0.84rem; margin-block-start:0.2rem;">
                         Age <span class="mono-num">{selected_patient.age}</span> |
                         {safe_gender} |
                         Latest <span class="mono-num">{score_text}</span> |
@@ -261,7 +258,7 @@ def render():
         if not history:
             st.info("No assessments recorded for this patient yet.")
         else:
-            hc1, hc2, hc3, hc4 = st.columns([1.0, 0.9, 0.9, 1.2])
+            hc1, hc2, hc3, hc4 = st.columns([1.0, 0.9, 0.9, 1.2], vertical_alignment="bottom")
             with hc1:
                 history_priority = st.selectbox(
                     "Priority",
@@ -348,7 +345,7 @@ def render():
                         "Rank": st.column_config.NumberColumn(format="%d"),
                         "Temp (C)": st.column_config.NumberColumn(format="%.1f"),
                         "Heart rate": st.column_config.NumberColumn(format="%d"),
-                        "Points": st.column_config.NumberColumn(format="%d"),
+                        "Points": st.column_config.NumberColumn(format="%d pts"),
                     },
                 )
 

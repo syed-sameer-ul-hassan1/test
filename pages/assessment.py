@@ -4,7 +4,7 @@ import streamlit as st
 
 from modules.patient_manager import PatientManager
 from modules.risk_analyzer import RiskAnalyzer
-from ui_helpers import priority_pill_html, render_header, render_notice
+from ui_helpers import acuity_class, priority_pill_html, render_header
 
 
 def render_result(patient, result, guidance):
@@ -29,14 +29,15 @@ def render_result(patient, result, guidance):
             unsafe_allow_html=True,
         )
 
+    strip_cls = acuity_class(result.priority)
     st.markdown(
         f"""
-        <div class="result-sheet">
+        <div class="result-sheet {strip_cls}">
             <div class="result-top">
                 <div>
-                    <div style="font-size:0.8rem; color:#556070;">Assessment <span class="mono-num">{safe_assessment_id}</span></div>
-                    <div style="font-size:1.18rem; font-weight:600; color:#111827; margin-block-start:0.1rem;">
-                        {safe_name} <span class="mono-num" style="color:#556070; font-weight:500;">({safe_id})</span>
+                    <div style="font-size:0.8rem; color:#5F6368;">Assessment <span class="mono-num">{safe_assessment_id}</span></div>
+                    <div style="font-size:1.18rem; font-weight:500; color:#1F1F1F; margin-block-start:0.1rem;">
+                        {safe_name} <span class="mono-num" style="color:#5F6368; font-weight:400;">({safe_id})</span>
                     </div>
                 </div>
                 {pill_html}
@@ -77,11 +78,6 @@ def render():
     render_header(
         title="New Assessment",
         subtitle="Enter vital signs and symptoms to calculate a demonstration score.",
-    )
-    render_notice(
-        "Safety",
-        "Educational rules only. Does not diagnose conditions or suggest medications. "
-        "Call emergency services immediately for serious symptoms.",
     )
 
     manager = PatientManager()

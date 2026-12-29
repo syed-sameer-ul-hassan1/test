@@ -4,30 +4,19 @@ import streamlit as st
 
 from modules.data_analysis import DataAnalysis
 from modules.patient_manager import PatientManager
-from ui_helpers import render_header, render_kpi, render_notice
+from ui_helpers import render_kpi
 
 
 def render():
-    render_header(
-        title="Dashboard",
-        subtitle="Summary of registered patients, risk scores, and recent assessments.",
-    )
-    render_notice(
-        "Notice",
-        "Priority tiers (Low, Moderate, High) and risk points come from educational "
-        "demonstration rules only. They are not medical diagnoses, and a Low result "
-        "does not mean a patient is medically safe.",
-    )
-
     manager = PatientManager()
     analyzer = DataAnalysis()
     metrics = analyzer.get_summary_metrics()
     total_a = metrics["total_assessments"]
 
-    def share_text(count, fallback):
+    def tier_sub(count, band):
         if total_a <= 0:
-            return fallback
-        return f"{count / total_a * 100:.0f}% of assessments"
+            return band
+        return f"{band} | {count / total_a * 100:.0f}%"
 
     c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
@@ -39,17 +28,17 @@ def render():
         render_kpi("Total patients", metrics["total_patients"], avg_age)
     with c2:
         avg_pts = (
-            f"Avg {metrics['average_risk_score']:.1f} pts, {metrics['emergency_count']} alerts"
+            f"Avg {metrics['average_risk_score']:.1f} pts | {metrics['emergency_count']} alerts"
             if metrics["average_risk_score"] is not None
             else f"{metrics['emergency_count']} alerts"
         )
         render_kpi("Assessments", total_a, avg_pts)
     with c3:
-        render_kpi("Low (0 to 2 pts)", metrics["low_count"], share_text(metrics["low_count"], "No assessments"), tone="low")
+        render_kpi("Low priority", metrics["low_count"], tier_sub(metrics["low_count"], "0 to 2 pts"), tone="low")
     with c4:
-        render_kpi("Moderate (3 to 5 pts)", metrics["moderate_count"], share_text(metrics["moderate_count"], "No assessments"), tone="moderate")
+        render_kpi("Moderate", metrics["moderate_count"], tier_sub(metrics["moderate_count"], "3 to 5 pts"), tone="moderate")
     with c5:
-        render_kpi("High (6+ or alert)", metrics["high_count"], share_text(metrics["high_count"], "No assessments"), tone="high")
+        render_kpi("High priority", metrics["high_count"], tier_sub(metrics["high_count"], "6+ or alert"), tone="high")
 
     st.subheader("Overview charts")
     left, right = st.columns(2)
@@ -76,7 +65,7 @@ def render():
     scores = [row["risk_score"] for row in all_rows]
     min_score, max_score = min(scores), max(scores)
 
-    f_col1, f_col2, f_col3 = st.columns([1.0, 1.0, 1.6])
+    f_col1, f_col2, f_col3 = st.columns([1.0, 1.0, 1.6], vertical_alignment="bottom")
     if min_score == max_score:
         min_pts = max_pts = min_score
         with f_col1:
@@ -152,15 +141,30 @@ def render():
         }
     )
     display_df.insert(0, "Rank", range(1, len(display_df) + 1))
+    col_order = [
+        "Rank",
+        "Assessment ID",
+        "Patient ID",
+        "Patient name",
+        "Priority",
+        "Points",
+        "Alert",
+        "Temp (C)",
+        "BP (mmHg)",
+        "Heart rate",
+        "Age",
+        "Gender",
+        "Date",
+    ]
     st.dataframe(
-        display_df,
+        display_df[col_order],
         hide_index=True,
         column_config={
             "Rank": st.column_config.NumberColumn(format="%d"),
             "Age": st.column_config.NumberColumn(format="%d"),
             "Temp (C)": st.column_config.NumberColumn(format="%.1f"),
             "Heart rate": st.column_config.NumberColumn(format="%d"),
-            "Points": st.column_config.NumberColumn(format="%d"),
+            "Points": st.column_config.NumberColumn(format="%d pts"),
         },
     )
     if len(filtered_rows) > 12:

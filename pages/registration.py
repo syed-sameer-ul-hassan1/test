@@ -3,18 +3,13 @@ import streamlit as st
 
 from modules.patient import Patient
 from modules.patient_manager import PatientManager
-from ui_helpers import render_header, render_notice
+from ui_helpers import render_header
 
 
 def render():
     render_header(
         title="Patient Registration",
         subtitle="Add a fictional patient record. IDs are assigned automatically.",
-    )
-    render_notice(
-        "Privacy",
-        "Use fictional details only. Stored fields are patient ID, name, age, "
-        "gender, and registration timestamp.",
     )
 
     manager = PatientManager()

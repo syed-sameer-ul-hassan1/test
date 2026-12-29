@@ -26,7 +26,7 @@ def render():
         return
 
     with st.container(border=True):
-        fc1, fc2, fc3, fc4, fc5 = st.columns([1.3, 1.2, 1.3, 0.9, 0.9])
+        fc1, fc2, fc3, fc4, fc5 = st.columns([1.3, 1.2, 1.3, 0.9, 0.9], vertical_alignment="bottom")
         with fc1:
             selected_priorities = st.multiselect(
                 "Priority",
@@ -235,7 +235,7 @@ def render():
                 "systolic_bp": st.column_config.NumberColumn("Systolic", format="%d"),
                 "diastolic_bp": st.column_config.NumberColumn("Diastolic", format="%d"),
                 "heart_rate": st.column_config.NumberColumn("Heart rate", format="%d"),
-                "risk_score": st.column_config.NumberColumn("Points", format="%d"),
+                "risk_score": st.column_config.NumberColumn("Points", format="%d pts"),
             },
         )
 

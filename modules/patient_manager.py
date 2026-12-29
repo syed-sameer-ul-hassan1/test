@@ -335,7 +335,6 @@ class PatientManager:
                 }
             )
 
-        # Pre-sort by patient_id so Timsort provides deterministic tie breaking.
         summaries.sort(key=lambda row: row["patient_id"].lower())
 
         if sort_by == "priority":

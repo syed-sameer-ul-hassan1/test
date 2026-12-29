@@ -13,12 +13,20 @@ from modules.patient_manager import PatientManager
 class DataAnalysis:
     PRIORITY_ORDER = ["Low", "Moderate", "High"]
     PRIORITY_COLORS = {
-        "Low": "#1E7A63",
-        "Moderate": "#B8730B",
-        "High": "#B3261E",
+        "Low": "#137333",
+        "Moderate": "#B06000",
+        "High": "#C5221F",
     }
-    ACCENT_COLOR = "#0B5D7A"
-    SLATE_COLOR = "#475569"
+    PRIORITY_TINTS = {
+        "Low": "#CEEAD6",
+        "Moderate": "#FEEFC3",
+        "High": "#FAD2CF",
+    }
+    ACCENT_COLOR = "#0B57D0"
+    ACCENT_LIGHT = "#7CACF8"
+    TRACK_COLOR = "#EDF2FA"
+    SLATE_COLOR = "#5F6368"
+    INK_COLOR = "#1F1F1F"
 
     def __init__(self, patients_path=None, assessments_path=None):
         default_dir = Path(__file__).resolve().parent.parent / "data"
@@ -33,20 +41,50 @@ class DataAnalysis:
         self._apply_chart_theme()
 
     def _apply_chart_theme(self):
-        sns.set_theme(style="whitegrid", font_scale=0.95)
+        sns.set_theme(style="white", font_scale=0.95)
         plt.rcParams.update(
             {
-                "axes.edgecolor": "#CBD5E1",
+                "axes.edgecolor": "#C4C7C5",
                 "axes.linewidth": 0.8,
-                "grid.color": "#E2E8F0",
+                "grid.color": "#E0E3E7",
+                "grid.linestyle": "--",
+                "grid.linewidth": 0.7,
                 "figure.facecolor": "#FFFFFF",
                 "axes.facecolor": "#FFFFFF",
-                "text.color": "#1E293B",
-                "axes.labelcolor": "#334155",
-                "xtick.color": "#475569",
-                "ytick.color": "#475569",
+                "text.color": self.INK_COLOR,
+                "axes.labelcolor": "#444746",
+                "xtick.color": self.SLATE_COLOR,
+                "ytick.color": self.SLATE_COLOR,
+                "axes.titlelocation": "left",
+                "axes.titleweight": "bold",
+                "axes.titlepad": 18,
             }
         )
+
+    def _style_axes(self, ax, grid_axis="y"):
+        ax.set_axisbelow(True)
+        if grid_axis in ("x", "y", "both"):
+            ax.grid(True, axis=grid_axis, color="#E0E3E7", linestyle="--", linewidth=0.7)
+        else:
+            ax.grid(False)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.spines["left"].set_color("#C4C7C5")
+        ax.spines["bottom"].set_color("#C4C7C5")
+
+    def _set_header(self, ax, title, subtitle=""):
+        ax.set_title(title, fontsize=12, fontweight="bold", loc="left", pad=22, color=self.INK_COLOR)
+        if subtitle:
+            ax.text(
+                0.0,
+                1.03,
+                subtitle,
+                transform=ax.transAxes,
+                fontsize=8.8,
+                color=self.SLATE_COLOR,
+                ha="left",
+                va="bottom",
+            )
 
     def _read_csv_safe(self, path, columns):
         if not path.exists() or path.stat().st_size == 0:
@@ -281,70 +319,89 @@ class DataAnalysis:
 
     def create_priority_chart(self, df=None):
         dist = self.get_priority_distribution(df)
-        if dist["count"].sum() == 0:
+        total = int(dist["count"].sum())
+        if total == 0:
             return self._empty_figure("No assessments recorded yet.")
 
-        fig, ax = plt.subplots(figsize=(6.0, 3.8))
-        colors = [self.PRIORITY_COLORS[label] for label in dist["priority"]]
-        bars = ax.bar(dist["priority"], dist["count"], color=colors, width=0.55)
+        ordered = dist.set_index("priority").reindex(["Low", "Moderate", "High"]).reset_index()
+        fig, ax = plt.subplots(figsize=(6.4, 3.8))
+        colors = [self.PRIORITY_COLORS[label] for label in ordered["priority"]]
 
-        max_count = max(int(dist["count"].max()), 1)
-        ax.set_ylim(0, max_count * 1.25)
-        ax.set_title("Assessment Priority Distribution", fontsize=12, fontweight="bold", pad=12)
-        ax.set_xlabel("Priority Category")
-        ax.set_ylabel("Number of Assessments")
-        ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+        ax.barh(ordered["priority"], [total] * len(ordered), color=self.TRACK_COLOR, height=0.52, zorder=1)
+        ax.barh(ordered["priority"], ordered["count"], color=colors, height=0.52, zorder=2)
 
-        for bar, (_, row) in zip(bars, dist.iterrows()):
-            label = f"{int(row['count'])} ({row['percentage']:.1f}%)"
+        ax.set_xlim(0, total * 1.32)
+        ax.set_xticks([])
+        ax.tick_params(axis="y", length=0, pad=8)
+        for tick_label in ax.get_yticklabels():
+            tick_label.set_fontweight("bold")
+            tick_label.set_color(self.INK_COLOR)
+
+        for idx, row in ordered.iterrows():
             ax.text(
-                bar.get_x() + bar.get_width() / 2,
-                bar.get_height() + max_count * 0.04,
-                label,
-                ha="center",
-                va="bottom",
-                fontsize=9,
-                color="#1E293B",
+                total * 1.03,
+                idx,
+                f"{int(row['count'])}  ({row['percentage']:.1f}%)",
+                va="center",
+                ha="left",
+                fontsize=9.5,
+                fontweight="bold",
+                color=self.INK_COLOR,
             )
 
-        sns.despine(ax=ax)
+        self._style_axes(ax, grid_axis=None)
+        ax.spines["bottom"].set_visible(False)
+        ax.spines["left"].set_visible(False)
+        self._set_header(ax, "Assessments by priority", f"Share of {total} saved assessments")
         fig.tight_layout()
         return fig
 
     def create_age_distribution_chart(self, patients_df=None):
         target = self.load_patients_df() if patients_df is None else patients_df
-        if target.empty or target["age"].dropna().empty:
+        valid = target.dropna(subset=["age"]).copy()
+        if valid.empty:
             return self._empty_figure("No patient age data available.")
 
-        fig, ax = plt.subplots(figsize=(6.0, 3.8))
-        sns.histplot(
-            data=target.dropna(subset=["age"]),
-            x="age",
-            bins=min(8, max(3, int(target["age"].nunique()))),
-            color=self.ACCENT_COLOR,
-            edgecolor="#FFFFFF",
-            ax=ax,
-        )
-        mean_age = self._safe_mean(target["age"])
-        if mean_age is not None:
-            ax.axvline(
-                mean_age,
-                color=self.PRIORITY_COLORS["High"],
-                linestyle="--",
-                linewidth=1.4,
-                label=f"Mean: {mean_age:.1f} yrs",
-            )
-            ax.legend(frameon=False, fontsize=9)
+        bins = [-1, 17, 34, 49, 64, 120]
+        labels = ["Under 18", "18 to 34", "35 to 49", "50 to 64", "65+"]
+        valid["age_group"] = pd.cut(valid["age"], bins=bins, labels=labels)
+        counts = valid["age_group"].value_counts().reindex(labels, fill_value=0)
 
-        ax.set_title("Registered Patient Age Distribution", fontsize=12, fontweight="bold", pad=12)
-        ax.set_xlabel("Age (years)")
-        ax.set_ylabel("Patients")
+        fig, ax = plt.subplots(figsize=(6.4, 3.8))
+        bars = ax.bar(labels, counts.values, color=self.ACCENT_COLOR, width=0.56, edgecolor="#FFFFFF", linewidth=0.8)
+
+        max_count = max(int(counts.max()), 1)
+        ax.set_ylim(0, max_count * 1.28)
         ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-        sns.despine(ax=ax)
+        ax.set_ylabel("Patients")
+        ax.tick_params(axis="x", length=0, pad=6)
+
+        for bar, value in zip(bars, counts.values):
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                bar.get_height() + max_count * 0.04,
+                f"{int(value)}",
+                ha="center",
+                va="bottom",
+                fontsize=9.2,
+                fontweight="bold" if value > 0 else "normal",
+                color=self.INK_COLOR if value > 0 else self.SLATE_COLOR,
+            )
+
+        mean_age = self._safe_mean(valid["age"])
+        min_age = int(valid["age"].min())
+        max_age = int(valid["age"].max())
+        subtitle = f"Mean: {mean_age:.1f} yrs  |  Range: {min_age} to {max_age} yrs"
+        self._style_axes(ax, grid_axis="y")
+        self._set_header(ax, "Patients by age group", subtitle)
         fig.tight_layout()
         return fig
 
     def create_vitals_scatter_chart(self, df=None):
+        """Render average and range bars for temperature and heart rate by priority.
+
+        Keeps the existing method name for compatibility with pages and tests.
+        """
         target = self.load_assessments_df() if df is None else df
         if target.empty:
             return self._empty_figure("No assessment vitals available.")
@@ -353,25 +410,121 @@ class DataAnalysis:
         if valid.empty:
             return self._empty_figure("No assessment vitals available.")
 
-        fig, ax = plt.subplots(figsize=(6.0, 3.8))
-        sns.scatterplot(
-            data=valid,
-            x="temperature_c",
-            y="heart_rate",
-            hue="priority",
-            hue_order=self.PRIORITY_ORDER,
-            palette=self.PRIORITY_COLORS,
-            s=85,
-            edgecolor="#FFFFFF",
-            linewidth=0.8,
-            ax=ax,
+        fig, (ax_temp, ax_hr) = plt.subplots(1, 2, figsize=(6.4, 3.8))
+        positions = np.arange(len(self.PRIORITY_ORDER))
+
+        temp_min_all = float(valid["temperature_c"].min())
+        temp_max_all = float(valid["temperature_c"].max())
+        y_low = min(34.5, np.floor(temp_min_all - 0.6))
+        y_high = max(40.8, np.ceil(temp_max_all + 0.8))
+
+        ax_temp.axhline(37.5, color=self.SLATE_COLOR, linestyle="--", linewidth=0.9, zorder=1)
+        ax_temp.text(
+            len(self.PRIORITY_ORDER) - 0.48,
+            37.58,
+            "37.5 C",
+            fontsize=7.6,
+            color=self.SLATE_COLOR,
+            ha="right",
+            va="bottom",
         )
-        ax.set_title("Temperature vs Heart Rate by Priority", fontsize=12, fontweight="bold", pad=12)
-        ax.set_xlabel("Body Temperature (C)")
-        ax.set_ylabel("Heart Rate (bpm)")
-        ax.legend(title="Priority", frameon=True, edgecolor="#E2E8F0")
-        sns.despine(ax=ax)
-        fig.tight_layout()
+
+        for idx, priority in enumerate(self.PRIORITY_ORDER):
+            group = valid[valid["priority"] == priority]["temperature_c"].dropna()
+            if group.empty:
+                continue
+            t_min, t_max, t_mean = float(group.min()), float(group.max()), float(group.mean())
+            span = max(t_max - t_min, 0.12)
+            bottom = t_min if t_max > t_min else t_mean - 0.06
+            ax_temp.bar(
+                idx,
+                span,
+                bottom=bottom,
+                width=0.46,
+                color=self.PRIORITY_TINTS[priority],
+                edgecolor=self.PRIORITY_COLORS[priority],
+                linewidth=1.3,
+                zorder=2,
+            )
+            ax_temp.plot(
+                [idx - 0.25, idx + 0.25],
+                [t_mean, t_mean],
+                color=self.PRIORITY_COLORS[priority],
+                linewidth=2.5,
+                solid_capstyle="butt",
+                zorder=3,
+            )
+            ax_temp.text(
+                idx,
+                (bottom + span) + (y_high - y_low) * 0.04,
+                f"{t_mean:.1f}",
+                ha="center",
+                va="bottom",
+                fontsize=8.6,
+                fontweight="bold",
+                color=self.INK_COLOR,
+            )
+
+        ax_temp.set_ylim(y_low, y_high)
+        ax_temp.set_xticks(positions)
+        ax_temp.set_xticklabels(self.PRIORITY_ORDER)
+        ax_temp.set_ylabel("Celsius (C)")
+        ax_temp.tick_params(axis="x", length=0, pad=6)
+        self._style_axes(ax_temp, grid_axis="y")
+        self._set_header(ax_temp, "Temp range & avg", "Bar: min to max, line: avg")
+
+        hr_max_all = float(valid["heart_rate"].max())
+        ax_hr.axhline(100, color=self.SLATE_COLOR, linestyle="--", linewidth=0.9, zorder=1)
+        ax_hr.text(
+            len(self.PRIORITY_ORDER) - 0.48,
+            102.5,
+            "100 bpm",
+            fontsize=7.6,
+            color=self.SLATE_COLOR,
+            ha="right",
+            va="bottom",
+        )
+
+        for idx, priority in enumerate(self.PRIORITY_ORDER):
+            group = valid[valid["priority"] == priority]["heart_rate"].dropna()
+            if group.empty:
+                continue
+            hr_min, hr_max, hr_mean = float(group.min()), float(group.max()), float(group.mean())
+            ax_hr.bar(
+                idx,
+                hr_mean,
+                width=0.5,
+                color=self.PRIORITY_COLORS[priority],
+                alpha=0.88,
+                edgecolor="#FFFFFF",
+                linewidth=0.6,
+                zorder=2,
+            )
+            if hr_max > hr_min:
+                ax_hr.plot([idx, idx], [hr_min, hr_max], color=self.INK_COLOR, linewidth=1.2, zorder=3)
+                ax_hr.plot([idx - 0.08, idx + 0.08], [hr_min, hr_min], color=self.INK_COLOR, linewidth=1.2, zorder=3)
+                ax_hr.plot([idx - 0.08, idx + 0.08], [hr_max, hr_max], color=self.INK_COLOR, linewidth=1.2, zorder=3)
+            label_y = max(hr_mean, hr_max) + max(hr_max_all, 110) * 0.04
+            ax_hr.text(
+                idx,
+                label_y,
+                f"{hr_mean:.0f}",
+                ha="center",
+                va="bottom",
+                fontsize=8.6,
+                fontweight="bold",
+                color=self.INK_COLOR,
+            )
+
+        ax_hr.set_ylim(0, max(hr_max_all, 110) * 1.24)
+        ax_hr.set_xticks(positions)
+        ax_hr.set_xticklabels(self.PRIORITY_ORDER)
+        ax_hr.set_ylabel("bpm")
+        ax_hr.tick_params(axis="x", length=0, pad=6)
+        self._style_axes(ax_hr, grid_axis="y")
+        self._set_header(ax_hr, "Heart rate avg", "Bars: avg, whiskers: min to max")
+
+        fig.tight_layout(w_pad=2.2)
         return fig
 
     def create_symptom_frequency_chart(self, df=None, top_n=10):
@@ -379,32 +532,37 @@ class DataAnalysis:
         if freq.empty:
             return self._empty_figure("No symptoms recorded yet.")
 
-        ordered = freq.sort_values(by="count", ascending=True)
-        fig, ax = plt.subplots(figsize=(6.8, max(3.6, 0.42 * len(ordered) + 1.2)))
-        bars = ax.barh(ordered["symptom"], ordered["count"], color=self.ACCENT_COLOR)
-        ax.set_title("Most Frequent Reported Symptoms", fontsize=12, fontweight="bold", pad=12)
-        ax.set_xlabel("Occurrences")
-        ax.set_ylabel("")
-        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-
+        ordered = freq.sort_values(by="count", ascending=True).reset_index(drop=True)
         max_val = max(int(ordered["count"].max()), 1)
+        fig, ax = plt.subplots(figsize=(6.8, max(3.6, 0.44 * len(ordered) + 1.35)))
+
+        ax.barh(ordered["symptom"], [max_val] * len(ordered), color=self.TRACK_COLOR, height=0.56, zorder=1)
+        ax.barh(ordered["symptom"], ordered["count"], color=self.ACCENT_COLOR, height=0.56, zorder=2)
+
         ax.set_xlim(0, max_val * 1.18)
-        for bar in bars:
-            width = bar.get_width()
+        ax.set_xticks([])
+        ax.tick_params(axis="y", length=0, pad=8)
+        for idx, row in ordered.iterrows():
             ax.text(
-                width + max_val * 0.02,
-                bar.get_y() + bar.get_height() / 2,
-                f"{int(width)}",
+                max_val * 1.03,
+                idx,
+                f"{int(row['count'])}",
                 va="center",
-                fontsize=9,
-                color="#1E293B",
+                ha="left",
+                fontsize=9.2,
+                fontweight="bold",
+                color=self.INK_COLOR,
             )
 
-        sns.despine(ax=ax)
+        self._style_axes(ax, grid_axis=None)
+        ax.spines["bottom"].set_visible(False)
+        ax.spines["left"].set_visible(False)
+        self._set_header(ax, "Most reported symptoms", f"Top {len(ordered)} recorded symptoms")
         fig.tight_layout()
         return fig
 
     def create_blood_pressure_chart(self, df=None):
+        """Render grouped average systolic and diastolic blood pressure bars by priority."""
         target = self.load_assessments_df() if df is None else df
         if target.empty:
             return self._empty_figure("No blood pressure records available.")
@@ -413,23 +571,75 @@ class DataAnalysis:
         if valid.empty:
             return self._empty_figure("No blood pressure records available.")
 
-        fig, ax = plt.subplots(figsize=(6.0, 3.8))
-        sns.scatterplot(
-            data=valid,
-            x="diastolic_bp",
-            y="systolic_bp",
-            hue="priority",
-            hue_order=self.PRIORITY_ORDER,
-            palette=self.PRIORITY_COLORS,
-            s=85,
-            edgecolor="#FFFFFF",
-            linewidth=0.8,
-            ax=ax,
+        sys_means = []
+        dia_means = []
+        for priority in self.PRIORITY_ORDER:
+            group = valid[valid["priority"] == priority]
+            sys_means.append(float(group["systolic_bp"].mean()) if not group.empty else 0.0)
+            dia_means.append(float(group["diastolic_bp"].mean()) if not group.empty else 0.0)
+
+        x = np.arange(len(self.PRIORITY_ORDER))
+        width = 0.34
+        max_bp = max(max(sys_means), 150.0)
+
+        fig, ax = plt.subplots(figsize=(6.4, 3.8))
+        ax.axhline(140, color=self.PRIORITY_COLORS["High"], linestyle="--", linewidth=0.9, alpha=0.65, zorder=1)
+        ax.text(
+            len(self.PRIORITY_ORDER) - 0.52,
+            142.5,
+            "High sys: 140",
+            fontsize=7.6,
+            color=self.PRIORITY_COLORS["High"],
+            ha="right",
+            va="bottom",
         )
-        ax.set_title("Blood Pressure Readings by Priority", fontsize=12, fontweight="bold", pad=12)
-        ax.set_xlabel("Diastolic BP (mmHg)")
-        ax.set_ylabel("Systolic BP (mmHg)")
-        ax.legend(title="Priority", frameon=True, edgecolor="#E2E8F0")
-        sns.despine(ax=ax)
+        ax.axhline(90, color=self.SLATE_COLOR, linestyle="--", linewidth=0.9, alpha=0.65, zorder=1)
+        ax.text(
+            len(self.PRIORITY_ORDER) - 0.52,
+            92.5,
+            "High dia: 90",
+            fontsize=7.6,
+            color=self.SLATE_COLOR,
+            ha="right",
+            va="bottom",
+        )
+
+        sys_bars = ax.bar(x - width / 2, sys_means, width, label="Systolic", color=self.ACCENT_COLOR, zorder=2)
+        dia_bars = ax.bar(x + width / 2, dia_means, width, label="Diastolic", color=self.ACCENT_LIGHT, zorder=2)
+
+        for bar, value in zip(sys_bars, sys_means):
+            if value > 0:
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2,
+                    value + max_bp * 0.025,
+                    f"{value:.0f}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8.8,
+                    fontweight="bold",
+                    color=self.INK_COLOR,
+                )
+        for bar, value in zip(dia_bars, dia_means):
+            if value > 0:
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2,
+                    value + max_bp * 0.025,
+                    f"{value:.0f}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8.8,
+                    fontweight="bold",
+                    color=self.INK_COLOR,
+                )
+
+        ax.set_ylim(0, max_bp * 1.24)
+        ax.set_xticks(x)
+        ax.set_xticklabels(self.PRIORITY_ORDER)
+        ax.set_ylabel("mmHg")
+        ax.tick_params(axis="x", length=0, pad=6)
+        ax.legend(frameon=False, ncol=2, loc="upper left", fontsize=8.8)
+
+        self._style_axes(ax, grid_axis="y")
+        self._set_header(ax, "Average blood pressure by priority", "Mean systolic and diastolic readings (mmHg)")
         fig.tight_layout()
         return fig

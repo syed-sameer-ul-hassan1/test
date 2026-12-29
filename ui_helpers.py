@@ -17,19 +17,6 @@ def render_header(title, subtitle):
     )
 
 
-def render_notice(label, message):
-    safe_label = html.escape(str(label))
-    safe_message = html.escape(str(message))
-    st.markdown(
-        f"""
-        <div class="inline-notice" role="note">
-            <strong>{safe_label}:</strong> {safe_message}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
 def render_kpi(label, value, subtitle="", tone="default"):
     allowed = {"default", "low", "moderate", "high"}
     safe_tone = tone if tone in allowed else "default"
@@ -47,6 +34,13 @@ def render_kpi(label, value, subtitle="", tone="default"):
         """,
         unsafe_allow_html=True,
     )
+
+
+def acuity_class(priority):
+    resolved = str(priority).strip().lower()
+    if resolved not in {"low", "moderate", "high", "unassessed"}:
+        resolved = "unassessed"
+    return f"acuity-{resolved}"
 
 
 def priority_pill_html(label, tone=None):
