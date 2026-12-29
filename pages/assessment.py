@@ -11,7 +11,7 @@ def render_result(patient, result, guidance):
     safe_name = html.escape(patient.name)
     safe_id = html.escape(patient.patient_id)
     safe_assessment_id = html.escape(result.assessment_id)
-    pill_html = priority_pill_html(f"{result.priority} Priority", tone=result.priority)
+    pill_html = priority_pill_html(f"{result.priority} priority", tone=result.priority)
 
     if result.has_emergency_alert():
         alert_items = "".join(
@@ -19,10 +19,10 @@ def render_result(patient, result, guidance):
         )
         st.markdown(
             f"""
-            <div class="m3-emergency" role="alert">
-                <h4>Emergency Warning Indicator Detected</h4>
-                <p>Immediate professional emergency assistance is advised. Do not wait or
-                rely on this educational prototype to delay urgent care.</p>
+            <div class="alert-banner" role="alert">
+                <h4>Emergency warning detected</h4>
+                <p>Seek immediate professional emergency care. Do not rely on this
+                prototype to delay urgent evaluation.</p>
                 <ul>{alert_items}</ul>
             </div>
             """,
@@ -31,80 +31,57 @@ def render_result(patient, result, guidance):
 
     st.markdown(
         f"""
-        <div class="m3-result-card">
-            <div class="m3-result-head">
+        <div class="result-sheet">
+            <div class="result-top">
                 <div>
-                    <div style="font-size:0.74rem; color:#526277; text-transform:uppercase; letter-spacing:0.06em; font-weight:700;">
-                        Assessment <span class="mono-num">{safe_assessment_id}</span>
-                    </div>
-                    <div style="font-size:1.25rem; font-weight:700; color:#0F172A; margin-block-start:0.15rem;">
-                        {safe_name} <span class="m3-id-pill" style="margin-inline-start:0.35rem;">{safe_id}</span>
+                    <div style="font-size:0.8rem; color:#556070;">Assessment <span class="mono-num">{safe_assessment_id}</span></div>
+                    <div style="font-size:1.18rem; font-weight:600; color:#111827; margin-block-start:0.1rem;">
+                        {safe_name} <span class="mono-num" style="color:#556070; font-weight:500;">({safe_id})</span>
                     </div>
                 </div>
                 {pill_html}
             </div>
-            <div class="m3-vitals-grid">
-                <div class="m3-vital-tile">
-                    <div class="m3-vital-label">Risk Points</div>
-                    <div class="m3-vital-value">{result.risk_score} pts</div>
+            <div class="result-meta">
+                <div>
+                    <div class="result-meta-label">Risk points</div>
+                    <div class="result-meta-value">{result.risk_score} pts</div>
                 </div>
-                <div class="m3-vital-tile">
-                    <div class="m3-vital-label">Body Temp</div>
-                    <div class="m3-vital-value">{result.temperature_c:.1f} C</div>
+                <div>
+                    <div class="result-meta-label">Temperature</div>
+                    <div class="result-meta-value">{result.temperature_c:.1f} C</div>
                 </div>
-                <div class="m3-vital-tile">
-                    <div class="m3-vital-label">Blood Pressure</div>
-                    <div class="m3-vital-value">{result.systolic_bp}/{result.diastolic_bp}</div>
+                <div>
+                    <div class="result-meta-label">Blood pressure</div>
+                    <div class="result-meta-value">{result.systolic_bp}/{result.diastolic_bp}</div>
                 </div>
-                <div class="m3-vital-tile">
-                    <div class="m3-vital-label">Heart Rate</div>
-                    <div class="m3-vital-value">{result.heart_rate} bpm</div>
+                <div>
+                    <div class="result-meta-label">Heart rate</div>
+                    <div class="result-meta-value">{result.heart_rate} bpm</div>
                 </div>
             </div>
-            <p class="m3-guidance"><strong>Guidance:</strong> {html.escape(guidance)}</p>
+            <p class="result-note"><strong>Guidance:</strong> {html.escape(guidance)}</p>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    detail_left, detail_right = st.columns([1.4, 1.0])
-    with detail_left:
-        with st.container(border=True):
-            st.markdown("**Rule Evaluation Details**")
-            reason_items = "".join(
-                f"<li>{html.escape(reason)}</li>" for reason in result.reasons
-            )
-            st.markdown(
-                f'<ul class="m3-reason-list">{reason_items}</ul>',
-                unsafe_allow_html=True,
-            )
-    with detail_right:
-        with st.container(border=True):
-            st.markdown("**Recorded Symptoms**")
-            if result.symptoms:
-                chips = "".join(
-                    f'<span class="m3-chip">{html.escape(symptom)}</span>'
-                    for symptom in result.symptoms
-                )
-                st.markdown(
-                    f'<div class="m3-chip-group">{chips}</div>',
-                    unsafe_allow_html=True,
-                )
-            else:
-                st.caption("No symptoms selected for this assessment.")
+    st.subheader("Rule breakdown")
+    for reason in result.reasons:
+        st.write(f"- {reason}")
+
+    if result.symptoms:
+        st.write(f"**Recorded symptoms:** {', '.join(result.symptoms)}")
 
 
 def render():
     render_header(
         title="New Assessment",
-        subtitle="Record vital signs and symptoms to compute demonstration risk points and triage tier.",
-        eyebrow="Triage Evaluation",
+        subtitle="Enter vital signs and symptoms to calculate a demonstration score.",
     )
     render_notice(
-        "Medical Safety Notice",
-        "This tool uses educational demonstration rules, not validated clinical criteria. "
-        "It does not diagnose conditions or suggest medications. If someone has serious "
-        "symptoms, call emergency services immediately.",
+        "Safety",
+        "Educational rules only. Does not diagnose conditions or suggest medications. "
+        "Call emergency services immediately for serious symptoms.",
     )
 
     manager = PatientManager()
@@ -112,10 +89,7 @@ def render():
     patients = manager.load_patients()
 
     if not patients:
-        st.info(
-            "No patients are registered yet. Open Patient Registration first to "
-            "create a fictional patient record."
-        )
+        st.info("No patients registered yet. Add a patient in Patient Registration first.")
         return
 
     patient_options = {
@@ -129,15 +103,15 @@ def render():
 
     with st.form("new_assessment_form"):
         selected_label = st.selectbox(
-            "Select Registered Patient",
+            "Patient",
             options=list(patient_options.keys()),
         )
 
-        st.markdown("##### Vital Signs")
+        st.markdown("**Vital signs**")
         col1, col2, col3, col4 = st.columns(4)
         with col1:
             temperature_c = st.number_input(
-                "Body Temp (C)",
+                "Body temp (C)",
                 min_value=30.0,
                 max_value=45.0,
                 value=36.8,
@@ -145,7 +119,7 @@ def render():
                 format="%.1f",
             )
             st.markdown(
-                f'<div class="m3-vital-hint">Baseline: {temp_rules["mild_low_max"]:.1f} to {temp_rules["normal_max"]:.1f} C</div>',
+                f'<div class="field-hint">Normal demo: {temp_rules["mild_low_max"]:.1f} to {temp_rules["normal_max"]:.1f} C</div>',
                 unsafe_allow_html=True,
             )
         with col2:
@@ -157,7 +131,7 @@ def render():
                 step=1,
             )
             st.markdown(
-                f'<div class="m3-vital-hint">Baseline: {bp_rules["low_systolic"]} to {bp_rules["borderline_systolic"] - 1} mmHg</div>',
+                f'<div class="field-hint">Normal demo: {bp_rules["low_systolic"]} to {bp_rules["borderline_systolic"] - 1}</div>',
                 unsafe_allow_html=True,
             )
         with col3:
@@ -169,40 +143,40 @@ def render():
                 step=1,
             )
             st.markdown(
-                f'<div class="m3-vital-hint">Baseline: {bp_rules["low_diastolic"]} to {bp_rules["borderline_diastolic"] - 1} mmHg</div>',
+                f'<div class="field-hint">Normal demo: {bp_rules["low_diastolic"]} to {bp_rules["borderline_diastolic"] - 1}</div>',
                 unsafe_allow_html=True,
             )
         with col4:
             heart_rate = st.number_input(
-                "Heart Rate (bpm)",
+                "Heart rate (bpm)",
                 min_value=20,
                 max_value=250,
                 value=75,
                 step=1,
             )
             st.markdown(
-                f'<div class="m3-vital-hint">Baseline: {hr_rules["mild_low"]} to {hr_rules["normal_max"]} bpm</div>',
+                f'<div class="field-hint">Normal demo: {hr_rules["mild_low"]} to {hr_rules["normal_max"]} bpm</div>',
                 unsafe_allow_html=True,
             )
 
-        st.markdown("##### Reported Symptoms")
+        st.markdown("**Symptoms**")
         sym_col1, sym_col2 = st.columns(2)
         with sym_col1:
             emergency_selected = st.multiselect(
-                "Warning Symptoms (+5 pts, triggers alert)",
+                "Warning symptoms (+5 pts, triggers alert)",
                 options=symptom_groups["emergency"],
             )
         with sym_col2:
             standard_selected = st.multiselect(
-                "Standard Configured Symptoms (+1 to +2 pts)",
+                "Other symptoms (+1 to +2 pts)",
                 options=symptom_groups["standard"],
             )
         custom_symptom_text = st.text_input(
-            "Additional Symptoms (optional, comma separated, 0 pts)",
-            placeholder="Example: ear discomfort, mild rash",
+            "Additional symptoms (comma separated, not scored)",
+            placeholder="ear discomfort, mild rash",
         )
 
-        submitted = st.form_submit_button("Run Assessment and Save", type="primary")
+        submitted = st.form_submit_button("Run assessment and save", type="primary")
 
     if not submitted:
         return
@@ -230,7 +204,7 @@ def render():
         guidance = analyzer.get_priority_guidance(
             result.priority, result.has_emergency_alert()
         )
-        st.success(f"Assessment {result.assessment_id} saved to assessments.csv.")
+        st.success(f"Saved assessment {result.assessment_id}.")
         render_result(patient, result, guidance)
     except (ValueError, TypeError) as err:
         st.error(str(err))

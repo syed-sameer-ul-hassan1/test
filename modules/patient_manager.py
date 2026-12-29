@@ -37,9 +37,9 @@ class PatientManager:
         "Unassessed": 0,
     }
     SORT_OPTIONS = (
-        "priority",
         "score_desc",
         "score_asc",
+        "priority",
         "newest_assessment",
         "patient_id",
         "name",
@@ -263,7 +263,7 @@ class PatientManager:
         age_range=None,
         score_range=None,
         emergency_only=False,
-        sort_by="priority",
+        sort_by="score_desc",
     ):
         if sort_by not in self.SORT_OPTIONS:
             allowed = ", ".join(self.SORT_OPTIONS)

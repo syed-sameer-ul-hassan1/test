@@ -316,9 +316,23 @@ class TestPatientManager(unittest.TestCase):
             )
         )
 
-        # Default priority order places emergency alerts ahead of non alert High,
+        # Default order ranks strictly by numeric risk points descending
+        # (9, 5, 3, 0, Unassessed).
+        default_ranked = self.manager.get_patient_summaries()
+        self.assertEqual(
+            [row["patient_id"] for row in default_ranked],
+            [
+                p_high.patient_id,
+                p_alert.patient_id,
+                p_mod.patient_id,
+                p_low.patient_id,
+                p_none.patient_id,
+            ],
+        )
+
+        # Priority queue order places emergency alerts ahead of non alert High,
         # followed by Moderate, Low, and Unassessed.
-        ranked = self.manager.get_patient_summaries()
+        ranked = self.manager.get_patient_summaries(sort_by="priority")
         self.assertEqual(
             [row["patient_id"] for row in ranked],
             [

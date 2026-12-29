@@ -4,68 +4,54 @@ import streamlit as st
 
 from modules.data_analysis import DataAnalysis
 from modules.patient_manager import PatientManager
-from ui_helpers import (
-    render_header,
-    render_kpi,
-    render_notice,
-    render_priority_bar,
-    render_section_title,
-)
+from ui_helpers import render_header, render_kpi, render_notice
 
 
 def render():
     render_header(
         title="Dashboard",
-        subtitle="Real time overview of fictional patient records, risk points, and rule based triage tiers.",
-        eyebrow="Overview",
+        subtitle="Summary of registered patients, risk scores, and recent assessments.",
     )
     render_notice(
         "Notice",
         "Priority tiers (Low, Moderate, High) and risk points come from educational "
         "demonstration rules only. They are not medical diagnoses, and a Low result "
-        "never guarantees a patient is medically safe.",
+        "does not mean a patient is medically safe.",
     )
 
     manager = PatientManager()
     analyzer = DataAnalysis()
     metrics = analyzer.get_summary_metrics()
+    total_a = metrics["total_assessments"]
+
+    def share_text(count, fallback):
+        if total_a <= 0:
+            return fallback
+        return f"{count / total_a * 100:.0f}% of assessments"
 
     c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
         avg_age = (
-            f"Avg age: {metrics['average_age']:.1f} yrs"
+            f"Avg age {metrics['average_age']:.1f} yrs"
             if metrics["average_age"] is not None
             else "No records"
         )
-        render_kpi("Total Patients", metrics["total_patients"], avg_age, tone="primary")
+        render_kpi("Total patients", metrics["total_patients"], avg_age)
     with c2:
         avg_pts = (
-            f"Avg {metrics['average_risk_score']:.1f} pts | {metrics['emergency_count']} alerts"
+            f"Avg {metrics['average_risk_score']:.1f} pts, {metrics['emergency_count']} alerts"
             if metrics["average_risk_score"] is not None
-            else f"Emergency alerts: {metrics['emergency_count']}"
+            else f"{metrics['emergency_count']} alerts"
         )
-        render_kpi("Assessments", metrics["total_assessments"], avg_pts, tone="primary")
+        render_kpi("Assessments", total_a, avg_pts)
     with c3:
-        render_kpi("Low Priority", metrics["low_count"], "0 to 2 demo pts", tone="low")
+        render_kpi("Low (0 to 2 pts)", metrics["low_count"], share_text(metrics["low_count"], "No assessments"), tone="low")
     with c4:
-        render_kpi("Moderate", metrics["moderate_count"], "3 to 5 demo pts", tone="moderate")
+        render_kpi("Moderate (3 to 5 pts)", metrics["moderate_count"], share_text(metrics["moderate_count"], "No assessments"), tone="moderate")
     with c5:
-        render_kpi("High Priority", metrics["high_count"], "6+ pts or alert", tone="high")
+        render_kpi("High (6+ or alert)", metrics["high_count"], share_text(metrics["high_count"], "No assessments"), tone="high")
 
-    if metrics["total_assessments"] > 0:
-        render_priority_bar(
-            {
-                "High": metrics["high_count"],
-                "Moderate": metrics["moderate_count"],
-                "Low": metrics["low_count"],
-            },
-            title="Assessment Priority Mix",
-        )
-
-    render_section_title(
-        "Visual Overview",
-        "Priority distribution and vital sign relationship across saved assessments.",
-    )
+    st.subheader("Overview charts")
     left, right = st.columns(2)
     with left:
         with st.container(border=True):
@@ -78,48 +64,59 @@ def render():
             st.pyplot(fig_vitals)
             plt.close(fig_vitals)
 
-    render_section_title(
-        "Assessments by Risk Points",
-        "Filter and sort saved assessments by demonstration risk points.",
-    )
+    st.subheader("Assessments by risk points")
     all_rows = manager.get_recent_assessments(limit=None)
     if not all_rows:
         st.info(
-            "No assessments have been recorded yet. Register a patient and run a "
-            "new assessment to populate this dashboard."
+            "No assessments recorded yet. Register a patient and run a new "
+            "assessment to populate this table."
         )
         return
 
     scores = [row["risk_score"] for row in all_rows]
     min_score, max_score = min(scores), max(scores)
 
-    with st.container(border=True):
-        f_col1, f_col2 = st.columns([2, 1.3])
+    f_col1, f_col2, f_col3 = st.columns([1.0, 1.0, 1.6])
+    if min_score == max_score:
+        min_pts = max_pts = min_score
         with f_col1:
-            if min_score == max_score:
-                score_range = (min_score, max_score)
-                st.caption(f"Risk points: {min_score} pts (single score in dataset)")
-            else:
-                score_range = st.slider(
-                    "Filter by Risk Points",
-                    min_value=min_score,
-                    max_value=max_score,
-                    value=(min_score, max_score),
-                    key="dashboard_score_range",
-                )
-        with f_col2:
-            sort_mode = st.selectbox(
-                "Sort Assessments By",
-                options=["Highest Points First", "Lowest Points First", "Latest Date First"],
-                key="dashboard_sort_mode",
+            st.caption(f"Points: {min_score} (single score)")
+    else:
+        with f_col1:
+            min_pts = st.number_input(
+                "Min points",
+                min_value=min_score,
+                max_value=max_score,
+                value=min_score,
+                step=1,
+                key="dashboard_min_pts",
             )
+        with f_col2:
+            max_pts = st.number_input(
+                "Max points",
+                min_value=min_score,
+                max_value=max_score,
+                value=max_score,
+                step=1,
+                key="dashboard_max_pts",
+            )
+    with f_col3:
+        sort_mode = st.selectbox(
+            "Sort by",
+            options=["Highest points first", "Lowest points first", "Latest date first"],
+            key="dashboard_sort_mode",
+        )
+
+    if min_pts > max_pts:
+        st.warning("Min points cannot be greater than max points.")
+        return
 
     filtered_rows = [
         row
         for row in all_rows
-        if score_range[0] <= row["risk_score"] <= score_range[1]
+        if int(min_pts) <= row["risk_score"] <= int(max_pts)
     ]
-    if sort_mode == "Highest Points First":
+    if sort_mode == "Highest points first":
         filtered_rows.sort(
             key=lambda r: (
                 r["risk_score"],
@@ -129,42 +126,43 @@ def render():
             ),
             reverse=True,
         )
-    elif sort_mode == "Lowest Points First":
+    elif sort_mode == "Lowest points first":
         filtered_rows.sort(
             key=lambda r: (r["risk_score"], r["assessment_date"], r["assessment_id"])
         )
 
     if not filtered_rows:
-        st.info("No assessments match the selected risk points range.")
+        st.info("No assessments match the selected points range.")
         return
 
     display_df = pd.DataFrame(filtered_rows[:12]).rename(
         columns={
             "assessment_id": "Assessment ID",
             "patient_id": "Patient ID",
-            "patient_name": "Patient Name",
+            "patient_name": "Patient name",
             "age": "Age",
             "gender": "Gender",
             "temperature_c": "Temp (C)",
             "blood_pressure": "BP (mmHg)",
-            "heart_rate": "Heart Rate (bpm)",
+            "heart_rate": "Heart rate",
             "risk_score": "Points",
             "priority": "Priority",
-            "emergency_alert": "Emergency Alert",
+            "emergency_alert": "Alert",
             "assessment_date": "Date",
         }
     )
-    with st.container(border=True):
-        st.dataframe(
-            display_df,
-            hide_index=True,
-            column_config={
-                "Age": st.column_config.NumberColumn(format="%d"),
-                "Temp (C)": st.column_config.NumberColumn(format="%.1f"),
-                "Heart Rate (bpm)": st.column_config.NumberColumn(format="%d"),
-                "Points": st.column_config.NumberColumn(format="%d"),
-            },
-        )
+    display_df.insert(0, "Rank", range(1, len(display_df) + 1))
+    st.dataframe(
+        display_df,
+        hide_index=True,
+        column_config={
+            "Rank": st.column_config.NumberColumn(format="%d"),
+            "Age": st.column_config.NumberColumn(format="%d"),
+            "Temp (C)": st.column_config.NumberColumn(format="%.1f"),
+            "Heart rate": st.column_config.NumberColumn(format="%d"),
+            "Points": st.column_config.NumberColumn(format="%d"),
+        },
+    )
     if len(filtered_rows) > 12:
         st.caption(f"Showing top 12 of {len(filtered_rows)} matching assessments.")
 

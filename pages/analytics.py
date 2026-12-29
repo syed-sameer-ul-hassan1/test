@@ -2,7 +2,7 @@ import matplotlib.pyplot as plt
 import streamlit as st
 
 from modules.data_analysis import DataAnalysis
-from ui_helpers import render_header, render_kpi, render_section_title
+from ui_helpers import render_header, render_kpi
 
 
 def format_metric(value, unit="", decimals=1):
@@ -14,8 +14,7 @@ def format_metric(value, unit="", decimals=1):
 def render():
     render_header(
         title="Analytics",
-        subtitle="Descriptive statistics and charts filtered by risk points, priority, gender, and age.",
-        eyebrow="Insights",
+        subtitle="Charts and summary stats filtered by points, priority, age, and gender.",
     )
 
     analyzer = DataAnalysis()
@@ -23,15 +22,11 @@ def render():
     merged_df = analyzer.get_merged_df()
 
     if merged_df.empty:
-        st.info(
-            "No assessment data is available for analytics yet. Register fictional "
-            "patients and save assessments to generate charts."
-        )
+        st.info("No assessment data yet. Register patients and save assessments first.")
         return
 
     with st.container(border=True):
-        st.markdown("**Filter Records**")
-        fc1, fc2, fc3, fc4 = st.columns([1.4, 1.3, 1.3, 1.5])
+        fc1, fc2, fc3, fc4, fc5 = st.columns([1.3, 1.2, 1.3, 0.9, 0.9])
         with fc1:
             selected_priorities = st.multiselect(
                 "Priority",
@@ -57,30 +52,47 @@ def render():
                     st.caption(f"Age: {min_age} yrs")
                 else:
                     age_range = st.slider(
-                        "Age Range",
+                        "Age range",
                         min_value=min_age,
                         max_value=max_age,
                         value=(min_age, max_age),
                     )
             else:
                 age_range = None
-        with fc4:
-            score_values = merged_df["risk_score"].dropna()
-            if not score_values.empty:
-                min_score = int(score_values.min())
-                max_score = int(score_values.max())
-                if min_score == max_score:
-                    score_range = (min_score, max_score)
-                    st.caption(f"Risk points: {min_score} pts")
-                else:
-                    score_range = st.slider(
-                        "Risk Points Range",
+        score_values = merged_df["risk_score"].dropna()
+        if not score_values.empty:
+            min_score = int(score_values.min())
+            max_score = int(score_values.max())
+            if min_score == max_score:
+                score_range = (min_score, max_score)
+                with fc4:
+                    st.caption(f"Points: {min_score}")
+            else:
+                with fc4:
+                    min_pts = st.number_input(
+                        "Min points",
                         min_value=min_score,
                         max_value=max_score,
-                        value=(min_score, max_score),
+                        value=min_score,
+                        step=1,
+                        key="analytics_min_pts",
                     )
-            else:
-                score_range = None
+                with fc5:
+                    max_pts = st.number_input(
+                        "Max points",
+                        min_value=min_score,
+                        max_value=max_score,
+                        value=max_score,
+                        step=1,
+                        key="analytics_max_pts",
+                    )
+                score_range = (int(min_pts), int(max_pts))
+        else:
+            score_range = None
+
+    if score_range is not None and score_range[0] > score_range[1]:
+        st.warning("Min points cannot be greater than max points.")
+        return
 
     filtered_df = analyzer.filter_records(
         priorities=selected_priorities,
@@ -102,25 +114,25 @@ def render():
         patients_df=filtered_patients_df,
     )
 
-    render_section_title(
-        "Summary Statistics",
-        f"{metrics['total_assessments']} matching assessments across {metrics['total_patients']} patients (NumPy and Pandas).",
+    st.subheader("Summary statistics")
+    st.caption(
+        f"{metrics['total_assessments']} assessments across {metrics['total_patients']} patients (NumPy and Pandas)."
     )
     s1, s2, s3, s4, s5 = st.columns(5)
     with s1:
-        render_kpi("Average Age", format_metric(metrics["average_age"], " yrs"), "Filtered patients")
+        render_kpi("Average age", format_metric(metrics["average_age"], " yrs"), "Filtered patients")
     with s2:
         temp_sub = (
             f"SD {metrics['std_temperature']:.2f} C"
             if metrics["std_temperature"] is not None
-            else "No spread data"
+            else "No spread"
         )
-        render_kpi("Average Temp", format_metric(metrics["average_temperature"], " C"), temp_sub)
+        render_kpi("Average temp", format_metric(metrics["average_temperature"], " C"), temp_sub)
     with s3:
         hr_sub = (
             f"SD {metrics['std_heart_rate']:.1f} bpm"
             if metrics["std_heart_rate"] is not None
-            else "No spread data"
+            else "No spread"
         )
         render_kpi("Average HR", format_metric(metrics["average_heart_rate"], " bpm"), hr_sub)
     with s4:
@@ -130,17 +142,17 @@ def render():
             and metrics["average_diastolic_bp"] is not None
             else "N/A"
         )
-        render_kpi("Average BP", avg_bp, "Systolic / diastolic mmHg")
+        render_kpi("Average BP", avg_bp, "mmHg")
     with s5:
         pts_sub = (
-            f"Range {int(filtered_df['risk_score'].min())} to {int(filtered_df['risk_score'].max())} pts"
+            f"{int(filtered_df['risk_score'].min())} to {int(filtered_df['risk_score'].max())} pts"
             if not filtered_df["risk_score"].dropna().empty
-            else "Demo rule points"
+            else "Demo points"
         )
-        render_kpi("Avg Risk Points", format_metric(metrics["average_risk_score"], "", 2), pts_sub)
+        render_kpi("Average points", format_metric(metrics["average_risk_score"], "", 2), pts_sub)
 
     tab_overview, tab_vitals, tab_symptoms, tab_data = st.tabs(
-        ["Priority and Age", "Vitals Correlations", "Symptoms", "Filtered Table"]
+        ["Priority and age", "Vitals", "Symptoms", "Table"]
     )
 
     with tab_overview:
@@ -158,19 +170,11 @@ def render():
 
         tbl_left, tbl_right = st.columns(2)
         with tbl_left:
-            st.markdown("**Priority Breakdown Table**")
-            with st.container(border=True):
-                st.dataframe(
-                    analyzer.get_priority_distribution(filtered_df),
-                    hide_index=True,
-                )
+            st.markdown("**Priority breakdown**")
+            st.dataframe(analyzer.get_priority_distribution(filtered_df), hide_index=True)
         with tbl_right:
-            st.markdown("**Age Group by Priority**")
-            with st.container(border=True):
-                st.dataframe(
-                    analyzer.get_age_group_priority(filtered_df),
-                    hide_index=True,
-                )
+            st.markdown("**Age group by priority**")
+            st.dataframe(analyzer.get_age_group_priority(filtered_df), hide_index=True)
 
     with tab_vitals:
         left, right = st.columns(2)
@@ -193,9 +197,7 @@ def render():
 
         sym_table = analyzer.get_symptom_frequency(filtered_df, top_n=20)
         if not sym_table.empty:
-            st.markdown("**Symptom Frequency Table**")
-            with st.container(border=True):
-                st.dataframe(sym_table, hide_index=True)
+            st.dataframe(sym_table, hide_index=True)
 
     with tab_data:
         display_cols = [
@@ -214,28 +216,32 @@ def render():
             "assessment_date",
         ]
         existing_cols = [col for col in display_cols if col in filtered_df.columns]
-        sorted_table = filtered_df[existing_cols].sort_values(
-            by=["risk_score", "assessment_date"],
-            ascending=[False, False],
-        )
-        with st.container(border=True):
-            st.dataframe(
-                sorted_table,
-                hide_index=True,
-                column_config={
-                    "age": st.column_config.NumberColumn("Age", format="%d"),
-                    "temperature_c": st.column_config.NumberColumn("Temp (C)", format="%.1f"),
-                    "systolic_bp": st.column_config.NumberColumn("Systolic", format="%d"),
-                    "diastolic_bp": st.column_config.NumberColumn("Diastolic", format="%d"),
-                    "heart_rate": st.column_config.NumberColumn("Heart Rate", format="%d"),
-                    "risk_score": st.column_config.NumberColumn("Points", format="%d"),
-                },
+        sorted_table = (
+            filtered_df[existing_cols]
+            .sort_values(
+                by=["risk_score", "assessment_date"],
+                ascending=[False, False],
             )
+            .reset_index(drop=True)
+        )
+        sorted_table.insert(0, "Rank", range(1, len(sorted_table) + 1))
+        st.dataframe(
+            sorted_table,
+            hide_index=True,
+            column_config={
+                "Rank": st.column_config.NumberColumn(format="%d"),
+                "age": st.column_config.NumberColumn("Age", format="%d"),
+                "temperature_c": st.column_config.NumberColumn("Temp (C)", format="%.1f"),
+                "systolic_bp": st.column_config.NumberColumn("Systolic", format="%d"),
+                "diastolic_bp": st.column_config.NumberColumn("Diastolic", format="%d"),
+                "heart_rate": st.column_config.NumberColumn("Heart rate", format="%d"),
+                "risk_score": st.column_config.NumberColumn("Points", format="%d"),
+            },
+        )
 
-        csv_bytes = sorted_table.to_csv(index=False).encode("utf-8")
         st.download_button(
-            label="Download Filtered Records CSV",
-            data=csv_bytes,
+            label="Export CSV",
+            data=sorted_table.to_csv(index=False).encode("utf-8"),
             file_name="filtered_triage_records.csv",
             mime="text/csv",
         )
