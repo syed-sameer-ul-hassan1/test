@@ -111,7 +111,7 @@ def render():
             {"Class": "Patient", "File": "modules/patient.py", "Responsibility": "Stores and validates patient details and serialization."},
             {"Class": "Assessment", "File": "modules/assessment.py", "Responsibility": "Stores vitals, symptoms, score, priority, reasons, alerts, and timestamp."},
             {"Class": "RiskAnalyzer", "File": "modules/risk_analyzer.py", "Responsibility": "Applies configurable demonstration rules and generates Assessment results."},
-            {"Class": "PatientManager", "File": "modules/patient_manager.py", "Responsibility": "Handles CSV storage, ID generation, search, updates, and history."},
+            {"Class": "PatientManager", "File": "modules/patient_manager.py", "Responsibility": "Handles CSV storage, ID generation, search, filters, priority sorting, updates, and history."},
             {"Class": "DataAnalysis", "File": "modules/data_analysis.py", "Responsibility": "Performs Pandas/NumPy statistics and builds Matplotlib/Seaborn charts."},
         ]
     )
@@ -128,7 +128,7 @@ def render():
             {
                 "Role": "Student 2: Patient Data Management and Analytics",
                 "Assigned Modules": "modules/patient_manager.py, modules/data_analysis.py",
-                "Key Deliverables": "CSV handling, record search/update, Pandas filtering, NumPy stats, and charts.",
+                "Key Deliverables": "CSV handling, record search/filter/priority sorting, updates, Pandas filtering, NumPy stats, and charts.",
             },
             {
                 "Role": "Student 3: GUI Development and Integration",

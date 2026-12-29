@@ -23,54 +23,58 @@ def render():
     manager = PatientManager()
     next_id = manager.generate_patient_id()
 
-    st.markdown(f"**Next Assigned Patient ID:** `{next_id}`")
+    col_form, col_recent = st.columns([1.1, 1.0])
 
-    with st.form("patient_registration_form", clear_on_submit=True):
-        name = st.text_input("Patient Name", placeholder="Example: Sara Ahmed")
-        col_age, col_gender = st.columns(2)
-        with col_age:
-            age = st.number_input(
-                "Age (years)",
-                min_value=0,
-                max_value=120,
-                value=30,
-                step=1,
-            )
-        with col_gender:
-            gender = st.selectbox("Gender", options=list(Patient.VALID_GENDERS))
+    with col_form:
+        st.markdown(f"**Next Assigned Patient ID:** `{next_id}`")
 
-        submitted = st.form_submit_button("Register Patient", type="primary")
+        with st.form("patient_registration_form", clear_on_submit=True):
+            name = st.text_input("Patient Name", placeholder="Example: Sara Ahmed")
+            col_age, col_gender = st.columns(2)
+            with col_age:
+                age = st.number_input(
+                    "Age (years)",
+                    min_value=0,
+                    max_value=120,
+                    value=30,
+                    step=1,
+                )
+            with col_gender:
+                gender = st.selectbox("Gender", options=list(Patient.VALID_GENDERS))
 
-    if submitted:
-        try:
-            patient = manager.register_patient(
-                name=name,
-                age=int(age),
-                gender=gender,
-            )
-            st.success(
-                f"Registered patient {patient.name} with ID {patient.patient_id}."
-            )
-        except ValueError as err:
-            st.error(str(err))
+            submitted = st.form_submit_button("Register Patient", type="primary")
 
-    st.markdown("#### Recently Registered Patients")
-    patients = manager.load_patients()
-    if not patients:
-        st.info("No patients are currently registered.")
-        return
+        if submitted:
+            try:
+                patient = manager.register_patient(
+                    name=name,
+                    age=int(age),
+                    gender=gender,
+                )
+                st.success(
+                    f"Registered patient {patient.name} with ID {patient.patient_id}."
+                )
+            except ValueError as err:
+                st.error(str(err))
 
-    rows = [patient.get_details() for patient in reversed(patients[-8:])]
-    display_df = pd.DataFrame(rows).rename(
-        columns={
-            "patient_id": "Patient ID",
-            "name": "Name",
-            "age": "Age",
-            "gender": "Gender",
-            "created_at": "Registered At",
-        }
-    )
-    st.dataframe(display_df, hide_index=True)
+    with col_recent:
+        st.markdown("#### Recently Registered Patients")
+        patients = manager.load_patients()
+        if not patients:
+            st.info("No patients are currently registered.")
+            return
+
+        rows = [patient.get_details() for patient in reversed(patients[-8:])]
+        display_df = pd.DataFrame(rows).rename(
+            columns={
+                "patient_id": "Patient ID",
+                "name": "Name",
+                "age": "Age",
+                "gender": "Gender",
+                "created_at": "Registered At",
+            }
+        )
+        st.dataframe(display_df, hide_index=True)
 
 
 render()

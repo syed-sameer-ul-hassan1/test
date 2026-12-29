@@ -33,13 +33,13 @@ def render_result(patient, result, guidance):
         <div class="result-card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                 <div>
-                    <div style="font-size:0.85rem; color:#64748B;">Assessment <span class="mono-value">{safe_assessment_id}</span></div>
-                    <div style="font-size:1.25rem; font-weight:700; color:#0F172A;">{safe_name} ({safe_id})</div>
+                    <div style="font-size:0.82rem; color:#526277;">Assessment <span class="mono-value">{safe_assessment_id}</span></div>
+                    <div style="font-size:1.2rem; font-weight:700; color:#0F172A;">{safe_name} ({safe_id})</div>
                 </div>
                 <span class="priority-pill pill-{priority_class}">{result.priority} Priority</span>
             </div>
-            <hr style="border:none; border-top:1px solid #E2E8F0; margin:0.9rem 0;">
-            <div style="color:#334155; font-size:0.95rem; line-height:1.5;">
+            <hr style="border:none; border-top:1px solid #E2E8F0; margin:0.85rem 0;">
+            <div style="color:#334155; font-size:0.93rem; line-height:1.5;">
                 <strong>Demonstration Risk Score:</strong> <span class="mono-value">{result.risk_score}</span><br>
                 <strong>Vitals Entered:</strong> Temp <span class="mono-value">{result.temperature_c:.1f} C</span>,
                 BP <span class="mono-value">{result.systolic_bp}/{result.diastolic_bp} mmHg</span>,
@@ -56,7 +56,7 @@ def render_result(patient, result, guidance):
         st.write(f"- {reason}")
 
     if result.symptoms:
-        st.markdown(f"**Recorded Symptoms:** {', '.join(result.symptoms)}")
+        st.write(f"**Recorded Symptoms:** {', '.join(result.symptoms)}")
 
 
 def render():
@@ -134,14 +134,17 @@ def render():
             )
 
         st.markdown("##### Reported Symptoms")
-        emergency_selected = st.multiselect(
-            "Warning Symptoms (trigger immediate emergency banner)",
-            options=symptom_groups["emergency"],
-        )
-        standard_selected = st.multiselect(
-            "Other Configured Symptoms",
-            options=symptom_groups["standard"],
-        )
+        sym_col1, sym_col2 = st.columns(2)
+        with sym_col1:
+            emergency_selected = st.multiselect(
+                "Warning Symptoms (trigger emergency banner)",
+                options=symptom_groups["emergency"],
+            )
+        with sym_col2:
+            standard_selected = st.multiselect(
+                "Other Configured Symptoms",
+                options=symptom_groups["standard"],
+            )
         custom_symptom_text = st.text_input(
             "Additional Symptoms (optional, comma separated)",
             placeholder="Example: ear discomfort, mild rash",

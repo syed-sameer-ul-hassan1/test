@@ -29,6 +29,22 @@ class PatientManager:
         "assessment_date",
     ]
 
+    PRIORITY_ORDER = ("High", "Moderate", "Low", "Unassessed")
+    PRIORITY_RANK = {
+        "High": 3,
+        "Moderate": 2,
+        "Low": 1,
+        "Unassessed": 0,
+    }
+    SORT_OPTIONS = (
+        "priority",
+        "newest_assessment",
+        "patient_id",
+        "name",
+        "age_desc",
+        "age_asc",
+    )
+
     def __init__(self, patients_path=None, assessments_path=None):
         default_dir = Path(__file__).resolve().parent.parent / "data"
         self.patients_path = (
@@ -230,3 +246,109 @@ class PatientManager:
                 }
             )
         return recent
+
+    def get_patient_summaries(
+        self,
+        query="",
+        priorities=None,
+        genders=None,
+        age_range=None,
+        emergency_only=False,
+        sort_by="priority",
+    ):
+        if sort_by not in self.SORT_OPTIONS:
+            allowed = ", ".join(self.SORT_OPTIONS)
+            raise ValueError(f"Sort option must be one of: {allowed}.")
+
+        term = "" if query is None else str(query).strip().lower()
+        priority_filter = None if priorities is None else set(priorities)
+        gender_filter = None if genders is None else set(genders)
+
+        latest_by_patient = {}
+        counts_by_patient = {}
+        for item in self.load_assessments():
+            pid = item.patient_id.lower()
+            counts_by_patient[pid] = counts_by_patient.get(pid, 0) + 1
+            current = latest_by_patient.get(pid)
+            if current is None or (item.assessment_date, item.assessment_id) > (
+                current.assessment_date,
+                current.assessment_id,
+            ):
+                latest_by_patient[pid] = item
+
+        summaries = []
+        for patient in self.load_patients():
+            if term and (
+                term not in patient.patient_id.lower()
+                and term not in patient.name.lower()
+            ):
+                continue
+
+            if gender_filter is not None and patient.gender not in gender_filter:
+                continue
+
+            if age_range is not None and len(age_range) == 2:
+                low_age, high_age = age_range
+                if not (low_age <= patient.age <= high_age):
+                    continue
+
+            pid = patient.patient_id.lower()
+            latest = latest_by_patient.get(pid)
+            latest_priority = latest.priority if latest else "Unassessed"
+            has_alert = latest.has_emergency_alert() if latest else False
+
+            if priority_filter is not None and latest_priority not in priority_filter:
+                continue
+
+            if emergency_only and not has_alert:
+                continue
+
+            summaries.append(
+                {
+                    "patient_id": patient.patient_id,
+                    "name": patient.name,
+                    "age": patient.age,
+                    "gender": patient.gender,
+                    "created_at": patient.created_at,
+                    "assessment_count": counts_by_patient.get(pid, 0),
+                    "latest_assessment_id": latest.assessment_id if latest else None,
+                    "latest_date": latest.assessment_date if latest else None,
+                    "latest_score": latest.risk_score if latest else None,
+                    "latest_priority": latest_priority,
+                    "priority_rank": self.PRIORITY_RANK[latest_priority],
+                    "has_emergency_alert": has_alert,
+                    "emergency_alert": ("Yes" if has_alert else "No") if latest else "-",
+                }
+            )
+
+        # Pre-sort by patient_id so Timsort provides deterministic tie breaking.
+        summaries.sort(key=lambda row: row["patient_id"].lower())
+
+        if sort_by == "priority":
+            summaries.sort(
+                key=lambda row: (
+                    row["has_emergency_alert"],
+                    row["priority_rank"],
+                    row["latest_score"] if row["latest_score"] is not None else -1,
+                    row["latest_date"] or "",
+                    row["latest_assessment_id"] or "",
+                ),
+                reverse=True,
+            )
+        elif sort_by == "newest_assessment":
+            summaries.sort(
+                key=lambda row: (
+                    row["latest_date"] is not None,
+                    row["latest_date"] or "",
+                    row["latest_assessment_id"] or "",
+                ),
+                reverse=True,
+            )
+        elif sort_by == "name":
+            summaries.sort(key=lambda row: row["name"].lower())
+        elif sort_by == "age_asc":
+            summaries.sort(key=lambda row: row["age"])
+        elif sort_by == "age_desc":
+            summaries.sort(key=lambda row: row["age"], reverse=True)
+
+        return summaries

@@ -277,6 +277,90 @@ class TestPatientManager(unittest.TestCase):
         self.assertEqual(len(recent), 1)
         self.assertEqual(recent[0]["patient_name"], "Usman Ali")
 
+    def test_patient_summaries_filter_and_priority_sort(self):
+        p_low = self.manager.register_patient("Zara Low", 24, "Female")
+        p_high = self.manager.register_patient("Omar High", 46, "Male")
+        p_alert = self.manager.register_patient("Nadia Alert", 33, "Female")
+        p_mod = self.manager.register_patient("Hamza Mod", 55, "Male")
+        p_none = self.manager.register_patient("Lina New", 19, "Other")
+
+        self.manager.save_assessment(
+            self.analyzer.assess(
+                "A001", p_low.patient_id, 36.8, 118, 76, 72,
+                symptoms=[], patient_age=p_low.age,
+                assessment_date="2026-12-01 09:00:00",
+            )
+        )
+        self.manager.save_assessment(
+            self.analyzer.assess(
+                "A002", p_high.patient_id, 38.9, 144, 92, 108,
+                symptoms=["Persistent vomiting or diarrhea"],
+                patient_age=p_high.age,
+                assessment_date="2026-12-02 09:00:00",
+            )
+        )
+        self.manager.save_assessment(
+            self.analyzer.assess(
+                "A003", p_alert.patient_id, 36.8, 120, 78, 74,
+                symptoms=["Chest pain or pressure"],
+                patient_age=p_alert.age,
+                assessment_date="2026-12-03 09:00:00",
+            )
+        )
+        self.manager.save_assessment(
+            self.analyzer.assess(
+                "A004", p_mod.patient_id, 38.0, 120, 78, 80,
+                symptoms=["Sore throat"],
+                patient_age=p_mod.age,
+                assessment_date="2026-12-04 09:00:00",
+            )
+        )
+
+        # Default priority order places emergency alerts ahead of non alert High,
+        # followed by Moderate, Low, and Unassessed.
+        ranked = self.manager.get_patient_summaries()
+        self.assertEqual(
+            [row["patient_id"] for row in ranked],
+            [
+                p_alert.patient_id,
+                p_high.patient_id,
+                p_mod.patient_id,
+                p_low.patient_id,
+                p_none.patient_id,
+            ],
+        )
+        self.assertEqual(ranked[0]["latest_priority"], "High")
+        self.assertTrue(ranked[0]["has_emergency_alert"])
+        self.assertEqual(ranked[-1]["latest_priority"], "Unassessed")
+        self.assertEqual(ranked[-1]["emergency_alert"], "-")
+
+        only_alerts = self.manager.get_patient_summaries(emergency_only=True)
+        self.assertEqual([r["patient_id"] for r in only_alerts], [p_alert.patient_id])
+
+        filtered = self.manager.get_patient_summaries(
+            priorities=["Moderate", "Unassessed"],
+            genders=["Male", "Other"],
+            age_range=(18, 60),
+        )
+        self.assertEqual(
+            [r["patient_id"] for r in filtered],
+            [p_mod.patient_id, p_none.patient_id],
+        )
+
+        empty = self.manager.get_patient_summaries(priorities=[])
+        self.assertEqual(empty, [])
+
+        by_newest = self.manager.get_patient_summaries(sort_by="newest_assessment")
+        self.assertEqual(by_newest[0]["patient_id"], p_mod.patient_id)
+        self.assertEqual(by_newest[-1]["patient_id"], p_none.patient_id)
+
+        by_age = self.manager.get_patient_summaries(sort_by="age_asc")
+        self.assertEqual(by_age[0]["patient_id"], p_none.patient_id)
+        self.assertEqual(by_age[-1]["patient_id"], p_mod.patient_id)
+
+        with self.assertRaises(ValueError):
+            self.manager.get_patient_summaries(sort_by="invalid_sort")
+
 
 @unittest.skipUnless(
     HAS_ANALYTICS_LIBS,

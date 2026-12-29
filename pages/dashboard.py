@@ -6,11 +6,11 @@ from modules.data_analysis import DataAnalysis
 from modules.patient_manager import PatientManager
 
 
-def render_kpi(label, value, subtitle="", tone=""):
-    tone_class = f" kpi-value-{tone}" if tone else ""
+def render_kpi(label, value, subtitle="", tone="accent"):
+    tone_class = f" kpi-value-{tone}" if tone in {"low", "moderate", "high"} else ""
     st.markdown(
         f"""
-        <div class="kpi-card">
+        <div class="kpi-card kpi-card-{tone}">
             <div class="kpi-label">{label}</div>
             <div class="kpi-value{tone_class}">{value}</div>
             <div class="kpi-sub">{subtitle}</div>
